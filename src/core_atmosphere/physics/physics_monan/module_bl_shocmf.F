@@ -649,8 +649,11 @@ module module_bl_shocmf
     kms, kme,                 &
     its, ite,                 &
     jts, jte,                 &
-    kts, kte                  &
+    kts, kte, grad_shoc, strain_diag &
  )
+    real(kind=RKIND), optional, intent(in) :: grad_shoc(:,:,:)
+    real(kind=RKIND), optional, intent(out) :: strain_diag(:,:)
+    real(kind=RKIND), allocatable :: strain_shoc(:,:)
     ! Driver for the SHOC-MF module
     ! This subroutine is called from the main driver
     ! It calls the SHOC-MF module to calculate the turbulence
@@ -989,6 +992,7 @@ module module_bl_shocmf
     ! thetal_p(:,kme-1,:) = (thetal_p(:,kme-2,:) + thetal_p(:,kme,:))/2
     thetal_p(:,kme,:) = 2*thetal_p(:,kme-1,:) - thetal_p(:,kme-2,:)
 
+    if (present(grad_shoc)) allocate(strain_shoc(ime,kme-1))
     call shoc_main(                       & ! Input
         itimestep,                        & ! Input
         ime,                              & ! Input
@@ -1080,8 +1084,10 @@ module module_bl_shocmf
         wthl_sec_ed_p(:ime,:kme,1),       & ! Output (EDMF diagnostic)
         wthl_sec_mf_p(:ime,:kme,1),       & ! Output (EDMF diagnostic)
         wqw_sec_ed_p(:ime,:kme,1),        & ! Output (EDMF diagnostic)
-        wqw_sec_mf_p(:ime,:kme,1)         & ! Output (EDMF diagnostic)  
+        wqw_sec_mf_p(:ime,:kme,1),        & ! Output (EDMF diagnostic)
+        grad_shoc, strain_shoc            &
     )
+    if (present(strain_diag)) strain_diag(1:kme-1,1:ime) = transpose(strain_shoc(:,kme-1:1:-1))
 
     call flip_vertical_coordinates(&
         kms,                               &

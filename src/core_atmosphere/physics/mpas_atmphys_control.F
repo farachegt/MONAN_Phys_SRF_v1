@@ -96,6 +96,7 @@
  type(mpas_pool_type),intent(in):: configs
 
 !local pointers:
+ logical,pointer:: config_shocmf_3d_shear
  character(len=StrKIND),pointer:: config_physics_suite,     &
                                   config_microp_scheme,     &
                                   config_convection_scheme, &
@@ -224,6 +225,10 @@ else if (trim(config_physics_suite) == 'mesoscale_reference_monan') then
  endif
 
 !pbl scheme:
+ call mpas_pool_get_config(configs,'config_shocmf_3d_shear',config_shocmf_3d_shear)
+ if (config_shocmf_3d_shear .and. (config_pbl_scheme /= 'bl_shocmf' .or. config_sfclayer_scheme == 'off')) then
+    call physics_error_fatal('config_shocmf_3d_shear requires bl_shocmf and an active surface layer')
+ end if
  if(.not. (config_pbl_scheme .eq. 'off'     .or. &
            config_pbl_scheme .eq. 'bl_mynn' .or. &
            config_pbl_scheme .eq. 'bl_ysu'  .or. &

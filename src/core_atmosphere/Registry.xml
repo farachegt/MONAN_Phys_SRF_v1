@@ -513,10 +513,8 @@
 			<var name="defc_a"/>
 			<var name="defc_b"/>
 			<var name="coeffs_reconstruct"/>
-#ifdef MPAS_CAM_DYCORE
 			<var name="cell_gradient_coef_x"/>
 			<var name="cell_gradient_coef_y"/>
-#endif
 #ifdef DO_PHYSICS
 			<var name="isltyp"/>
 			<var name="isctyp"/>
@@ -624,10 +622,8 @@
 			<var name="v_init"/>
 			<var name="t_init"/>
 			<var name="qv_init"/>
-#ifdef MPAS_CAM_DYCORE
 			<var name="cell_gradient_coef_x"/>
 			<var name="cell_gradient_coef_y"/>
-#endif
 			<var_array name="scalars"/>
 			<var name="initial_time"/>
 			<var name="xtime"/>
@@ -1565,13 +1561,11 @@
                 <var name="defc_b" type="real" dimensions="maxEdges nCells" units="unitless"
                      description="Coefficients for computing the diagonal components of the horizontal deformation"/>
 
-#ifdef MPAS_CAM_DYCORE
                 <var name="cell_gradient_coef_x" type="real" dimensions="maxEdges nCells" units="m^-1"
                      description="Coefficients for computing the x (zonal) derivative of a cell-centered variable"/>
 
                 <var name="cell_gradient_coef_y" type="real" dimensions="maxEdges nCells" units="m^-1"
                      description="Coefficients for computing the y (meridional) derivative of a cell-centered variable"/>
-#endif
 
                 <!-- Arrays required for reconstruction of velocity field -->
                 <var name="coeffs_reconstruct" type="real" dimensions="R3 maxEdges nCells" units="unitless"
@@ -2376,6 +2370,10 @@
                      description="closure option for shallow convection in Grell-Freitas convection scheme"
                      possible_values="8"/>
                 
+                <nml_option name="config_shocmf_3d_shear" type="logical" default_value="false" in_defaults="false"
+                     units="-" description="Use three-dimensional strain for SHOC shear production"
+                     possible_values=".true. or .false."/>
+
                 <nml_option name="config_shocmf_edmf" type="integer" default_value="1" in_defaults="false"
                      units="-"
                      description="=1:activate the EDMF option in the SHOCMF PBL scheme (=0 otherwise)"
@@ -3035,6 +3033,10 @@
                <var name="tke_prod_b" type="real" dimensions="nVertLevels nCells Time" units="m^{2} s^{-3}"
                     description="TKE budget: B production term"
                     packages="bl_shocmf_in"/>
+
+               <var name="shoc_strain_3d" type="real" dimensions="nVertLevels nCells Time" units="s^{-2}"
+                    description="Twice the strain tensor contraction at the last SHOC substep"
+                    default_value="0.0" packages="bl_shocmf_in"/>
 
                <var name="tke_prod_sh" type="real" dimensions="nVertLevels nCells Time" units="m^{2} s^{-3}"
                     description="TKE budget: shear production term"

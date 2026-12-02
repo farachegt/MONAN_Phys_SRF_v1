@@ -171,6 +171,9 @@
 !local variables:
  type(block_type),pointer:: block
 
+ logical, pointer :: use_shoc_shear
+ integer, pointer :: nCellsSolve, nVertLevels
+ real(kind=RKIND), allocatable :: grad_shoc(:,:,:)
  integer:: time_lev
  integer:: thread
 
@@ -202,6 +205,9 @@
     config_radt_lw_scheme    .ne. 'off' .or. &
     config_radt_sw_scheme    .ne. 'off' .or. &
     config_sfclayer_scheme   .ne. 'off') then
+
+ call mpas_pool_get_config(domain%configs,'config_shocmf_3d_shear',use_shoc_shear)
+ if (use_shoc_shear) call exchange_halo_group(domain,'physics:shoc_winds')
 
  block => domain % blocklist
  do while(associated(block))
@@ -356,9 +362,18 @@
     !call to pbl schemes:
     if(config_pbl_scheme .ne. 'off' .and. config_sfclayer_scheme .ne. 'off') then
        call allocate_pbl(block%configs)
+       if (use_shoc_shear) then
+          call mpas_pool_get_dimension(mesh,'nCellsSolve',nCellsSolve)
+          call mpas_pool_get_dimension(mesh,'nVertLevels',nVertLevels)
+          allocate(grad_shoc(nCellsSolve,nVertLevels,6))
+          call shoc_horizontal_gradients(mesh,state,diag,time_lev,grad_shoc)
+          ! The SHOC adapter advances all owned columns in one call.
+          call driver_pbl(itimestep,block%configs,mesh,sfc_input,diag_physics,tend_physics,1,nCellsSolve,grad_shoc)
+          deallocate(grad_shoc)
+       end if
 !$OMP PARALLEL DO
        do thread=1,nThreads
-          call driver_pbl(itimestep,block%configs,mesh,sfc_input,diag_physics,tend_physics, &
+          if (.not. use_shoc_shear) call driver_pbl(itimestep,block%configs,mesh,sfc_input,diag_physics,tend_physics, &
                           cellSolveThreadStart(thread),cellSolveThreadEnd(thread))
 
           call driver_pbl_scalars(itimestep,diag_physics,block%configs,state,mesh,time_lev, &
@@ -425,5 +440,82 @@
  end subroutine physics_driver
 
 !=================================================================================================================
+ ! Compute horizontal derivatives on a fixed model level, before column physics.
+ ! A future constant-height operator would also account for the slope of that level.
+ subroutine shoc_horizontal_gradients(mesh,state,diag,time_lev,grad)
+ type(mpas_pool_type), intent(in) :: mesh,state,diag
+ integer, intent(in) :: time_lev
+ real(kind=RKIND), intent(out) :: grad(:,:,:)
+ integer, pointer :: nCells, nEdgesOnCell(:), edgesOnCell(:,:), cellsOnEdge(:,:)
+ real(kind=RKIND), pointer :: u(:,:), v(:,:), w(:,:), defc_a(:,:), defc_b(:,:), coef_x(:,:), coef_y(:,:)
+ integer :: c, nlev
+
+ call mpas_pool_get_dimension(mesh,'nCells',nCells)
+ call mpas_pool_get_array(mesh,'nEdgesOnCell',nEdgesOnCell)
+ call mpas_pool_get_array(mesh,'edgesOnCell',edgesOnCell)
+ call mpas_pool_get_array(mesh,'cellsOnEdge',cellsOnEdge)
+ call mpas_pool_get_array(mesh,'defc_a',defc_a)
+ call mpas_pool_get_array(mesh,'defc_b',defc_b)
+ call mpas_pool_get_array(mesh,'cell_gradient_coef_x',coef_x)
+ call mpas_pool_get_array(mesh,'cell_gradient_coef_y',coef_y)
+ call mpas_pool_get_array(state,'u',u,time_lev)
+ call mpas_pool_get_array(state,'w',w,time_lev)
+ call mpas_pool_get_array(diag,'v',v)
+
+ ! The outer regional row has zero weights. Keep the MPAS padding column
+ ! finite for the same unconditional face average at every edge.
+ w(:,nCells+1) = 0.0_RKIND
+ nlev = size(grad,2)
+ !$omp parallel do
+ do c = 1,size(grad,1)
+    call cell_gradients(c)
+ end do
+ !$omp end parallel do
+
+ contains
+
+ recursive subroutine cell_gradients(c)
+ integer, intent(in) :: c
+ integer :: j,e,c1,c2,k,ks
+ real(kind=RKIND) :: a,b,g,cc,ss,cs,w_face,un,ut
+ real(kind=RKIND) :: wx(nlev+1),wy(nlev+1)
+ grad(c,:,:) = 0.0_RKIND
+ wx = 0.0_RKIND
+ wy = 0.0_RKIND
+ do j = 1,nEdgesOnCell(c)
+    e = edgesOnCell(j,c)
+    c1 = cellsOnEdge(1,e)
+    c2 = cellsOnEdge(2,e)
+    a = defc_a(j,c)
+    b = defc_b(j,c)
+    g = sqrt(a*a+b*b)
+    if (c1 /= c) g = -g
+    cc = 0.5_RKIND*(g+a)
+    ss = 0.5_RKIND*(g-a)
+    cs = 0.5_RKIND*b
+    do k = 1,nlev
+       ks = nlev+1-k      ! SHOC numbers mass levels from the top down.
+       un = u(k,e)
+       ut = v(k,e)
+       grad(c,ks,1) = grad(c,ks,1) + cc*un - cs*ut
+       grad(c,ks,2) = grad(c,ks,2) + cs*un - ss*ut
+       grad(c,ks,3) = grad(c,ks,3) + cs*un + cc*ut
+       grad(c,ks,4) = grad(c,ks,4) + ss*un + cs*ut
+    end do
+    do k = 1,nlev+1
+       w_face = 0.5_RKIND*(w(k,c1)+w(k,c2))
+       wx(k) = wx(k) + coef_x(j,c)*w_face
+       wy(k) = wy(k) + coef_y(j,c)*w_face
+    end do
+ end do
+ ! MPAS_to_physics defines zmid_p halfway between the interfaces.
+ do k = 1,nlev
+    ks = nlev+1-k
+    grad(c,ks,5) = 0.5_RKIND*(wx(k)+wx(k+1))
+    grad(c,ks,6) = 0.5_RKIND*(wy(k)+wy(k+1))
+ end do
+ end subroutine cell_gradients
+ end subroutine shoc_horizontal_gradients
+
  end module mpas_atmphys_driver
 !=================================================================================================================

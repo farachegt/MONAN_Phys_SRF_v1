@@ -62,6 +62,10 @@ module mpas_atm_halos
 
       ! Local variables
       character(len=StrKIND), pointer :: config_halo_exch_method
+#ifdef DO_PHYSICS
+      logical, pointer :: use_shoc_shear
+      call mpas_pool_get_config(domain % blocklist % configs, 'config_shocmf_3d_shear', use_shoc_shear)
+#endif
 
 
       !
@@ -171,6 +175,13 @@ module mpas_atm_halos
          !
          ! Set up halo exchange groups used by physics
          !
+         if (use_shoc_shear) then
+            call mpas_dmpar_exch_group_create(domain, 'physics:shoc_winds')
+            call mpas_dmpar_exch_group_add_field(domain, 'physics:shoc_winds', 'u', timeLevel=1, haloLayers=(/1/))
+            call mpas_dmpar_exch_group_add_field(domain, 'physics:shoc_winds', 'v', timeLevel=1, haloLayers=(/1/))
+            call mpas_dmpar_exch_group_add_field(domain, 'physics:shoc_winds', 'w', timeLevel=1, haloLayers=(/1/))
+         end if
+
          call mpas_dmpar_exch_group_create(domain, 'physics:blten')
          call mpas_dmpar_exch_group_add_field(domain, 'physics:blten', 'rublten', timeLevel=1, haloLayers=(/1,2/))
          call mpas_dmpar_exch_group_add_field(domain, 'physics:blten', 'rvblten', timeLevel=1, haloLayers=(/1,2/))
@@ -318,6 +329,14 @@ module mpas_atm_halos
          !
          ! Set up halo exchange groups used by physics
          !
+         if (use_shoc_shear) then
+            call mpas_halo_exch_group_create(domain, 'physics:shoc_winds')
+            call mpas_halo_exch_group_add_field(domain, 'physics:shoc_winds', 'u', timeLevel=1, haloLayers=(/1/))
+            call mpas_halo_exch_group_add_field(domain, 'physics:shoc_winds', 'v', timeLevel=1, haloLayers=(/1/))
+            call mpas_halo_exch_group_add_field(domain, 'physics:shoc_winds', 'w', timeLevel=1, haloLayers=(/1/))
+            call mpas_halo_exch_group_complete(domain, 'physics:shoc_winds')
+         end if
+
          call mpas_halo_exch_group_create(domain, 'physics:blten')
          call mpas_halo_exch_group_add_field(domain, 'physics:blten', 'rublten', timeLevel=1, haloLayers=(/1,2/))
          call mpas_halo_exch_group_add_field(domain, 'physics:blten', 'rvblten', timeLevel=1, haloLayers=(/1,2/))
@@ -395,6 +414,10 @@ module mpas_atm_halos
 
       ! Local variables
       character(len=StrKIND), pointer :: config_halo_exch_method
+#ifdef DO_PHYSICS
+      logical, pointer :: use_shoc_shear
+      call mpas_pool_get_config(domain % blocklist % configs, 'config_shocmf_3d_shear', use_shoc_shear)
+#endif
 
 
       call mpas_pool_get_config(domain % blocklist % configs, 'config_halo_exch_method', config_halo_exch_method)
@@ -430,6 +453,10 @@ module mpas_atm_halos
          !
          ! Destroy halo exchange groups used by physics
          !
+         if (use_shoc_shear) then
+            call mpas_dmpar_exch_group_destroy(domain, 'physics:shoc_winds')
+         end if
+
          call mpas_dmpar_exch_group_destroy(domain, 'physics:blten')
          call mpas_dmpar_exch_group_destroy(domain, 'physics:cuten')
          !srf
@@ -470,6 +497,10 @@ module mpas_atm_halos
          !
          ! Destroy halo exchange groups used by physics
          !
+         if (use_shoc_shear) then
+            call mpas_halo_exch_group_destroy(domain, 'physics:shoc_winds')
+         end if
+
          call mpas_halo_exch_group_destroy(domain, 'physics:blten')
          call mpas_halo_exch_group_destroy(domain, 'physics:cuten')
          !srf

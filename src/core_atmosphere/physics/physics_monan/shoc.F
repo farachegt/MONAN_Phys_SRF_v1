@@ -32,6 +32,7 @@ implicit none
 save ! for module variables
 
 public  :: shoc_init, shoc_main
+real(rtype), parameter, private :: Ck_sh = 0.1_rtype
 
 logical :: make_cloud = .true. 
 
@@ -385,12 +386,14 @@ subroutine shoc_main ( &
      wthl_sec_ed,      & ! Output (EDMF diagnostic)
      wthl_sec_mf,      & ! Output (EDMF diagnostic)
      wqw_sec_ed,       & ! Output (EDMF diagnostic)
-     wqw_sec_mf        & ! Output (EDMF diagnostic)
+     wqw_sec_mf, grad_shoc, strain_shoc &
   )
 
   implicit none
 
 ! INPUT VARIABLES
+  real(rtype), optional, intent(in) :: grad_shoc(:,:,:)
+  real(rtype), optional, intent(out) :: strain_shoc(:,:)
   ! time step index of host model
   integer, intent(in) :: itimestep
   ! number of SHOC columns in the array
@@ -717,7 +720,7 @@ subroutine shoc_main ( &
        zt_grid,zi_grid,pblh,&               ! Input
        tke,tk,tkh,&                         ! Input/Output
        a_diss, a_prod_bu, a_prod_sh,&       ! Output
-       isotropy)                            ! Output
+       isotropy,w_field,grad_shoc,strain_shoc)
 
     if (do_edmf) then
         ! Update SHOC prognostic variables here
@@ -3472,7 +3475,10 @@ subroutine shoc_tke(&
          zt_grid,zi_grid,pblh,&      ! Input
          tke,tk,tkh, &               ! Input/Output
          a_diss, a_prod_bu, &        ! Output
-         a_prod_sh, isotropy)        ! Output
+         a_prod_sh, isotropy,w_field,grad_shoc,strain_shoc)
+
+  real(rtype), optional, intent(in) :: grad_shoc(:,:,:), w_field(:,:)
+  real(rtype), optional, intent(out) :: strain_shoc(:,:)
 
   ! Purpose of this subroutine is to advance the SGS
   !  TKE equation due to shear production, buoyant
@@ -3539,13 +3545,14 @@ subroutine shoc_tke(&
   ! Compute integrated column stability in lower troposphere
   call integ_column_stability(nlev, shcol, dz_zt, pres, brunt, brunt_int)
 
-  ! Compute shear production term, which is on interface levels
-  ! This follows the methods of Bretheron and Park (2010)
-
-  call compute_shr_prod(nlevi, nlev, shcol, dz_zi, u_wind, v_wind, sterm)
-
-  ! Interpolate shear term from interface to thermo grid
-  call linear_interp(zi_grid,zt_grid,sterm,sterm_zt,nlevi,nlev,shcol,0._rtype)
+  if (present(grad_shoc)) then
+     call compute_shr_prod_3d(shcol,nlev,zt_grid,zi_grid,dz_zi,u_wind,v_wind,w_field,grad_shoc,sterm_zt)
+     if (present(strain_shoc)) strain_shoc = sterm_zt
+     sterm_zt = Ck_sh * max(0._rtype,sterm_zt)
+  else
+     call compute_shr_prod(nlevi, nlev, shcol, dz_zi, u_wind, v_wind, sterm)
+     call linear_interp(zi_grid,zt_grid,sterm,sterm_zt,nlevi,nlev,shcol,0._rtype)
+  end if
 
   !advance sgs TKE
   call adv_sgs_tke(nlev, shcol, dtime, shoc_mix, wthv_sec, &
@@ -3601,6 +3608,33 @@ end subroutine integ_column_stability
 ! Compute shear production term, which is on interface levels
 ! This follows the methods of Bretheron and Park (2010)
 
+! Horizontal components are du/dx, du/dy, dv/dx, dv/dy, dw/dx, dw/dy.
+! Vertical gradients use current substep winds and vanish at the two interfaces bounding the column.
+subroutine compute_shr_prod_3d(shcol,nlev,zt,zi,dz_zi,u,v,w,grad,strain)
+  integer, intent(in) :: shcol,nlev
+  real(rtype), intent(in) :: zt(shcol,nlev),zi(shcol,nlev+1),dz_zi(shcol,nlev+1)
+  real(rtype), intent(in) :: u(shcol,nlev),v(shcol,nlev),w(shcol,nlev),grad(shcol,nlev,6)
+  real(rtype), intent(out) :: strain(shcol,nlev)
+  integer :: i,k
+  real(rtype) :: above(3),below(3),mid(3),alpha
+
+  do i=1,shcol
+     above = 0._rtype
+     do k=1,nlev
+        below = 0._rtype
+        if (k < nlev) then
+           below = [u(i,k)-u(i,k+1), v(i,k)-v(i,k+1), w(i,k)-w(i,k+1)] / dz_zi(i,k+1)
+        end if
+        alpha = (zt(i,k)-zi(i,k))/(zi(i,k+1)-zi(i,k))
+        mid = above + alpha*(below-above)
+        strain(i,k) = 2._rtype*(grad(i,k,1)**2 + grad(i,k,4)**2 + mid(3)**2) &
+                    + (grad(i,k,2)+grad(i,k,3))**2 &
+                    + (grad(i,k,5)+mid(1))**2 + (grad(i,k,6)+mid(2))**2
+        above = below
+     end do
+  end do
+end subroutine compute_shr_prod_3d
+
 subroutine compute_shr_prod(nlevi, nlev, shcol, dz_zi, u_wind, v_wind, sterm)
 
   implicit none
@@ -3621,7 +3655,6 @@ subroutine compute_shr_prod(nlevi, nlev, shcol, dz_zi, u_wind, v_wind, sterm)
   real(rtype) :: grid_dz, u_grad, v_grad
 
   ! Turbulent coefficient
-  real(rtype), parameter :: Ck_sh = 0.1_rtype
 
   !compute shear production term
   do k = 2, nlev

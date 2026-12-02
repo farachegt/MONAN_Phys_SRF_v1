@@ -1233,7 +1233,7 @@
  end subroutine init_pbl
 
 !=================================================================================================================
- subroutine driver_pbl(itimestep,configs,mesh,sfc_input,diag_physics,tend_physics,its,ite)
+ subroutine driver_pbl(itimestep,configs,mesh,sfc_input,diag_physics,tend_physics,its,ite,grad_shoc)
 !=================================================================================================================
 
 !input arguments:
@@ -1272,6 +1272,9 @@
                    bl_mynn_tkebudget
 
  real(kind=RKIND),pointer:: bl_mynn_closure
+
+ real(kind=RKIND), optional, intent(in) :: grad_shoc(:,:,:)
+ real(kind=RKIND), pointer :: strain_diag(:,:)
 
 !local variables:
  integer:: initflag
@@ -1443,7 +1446,10 @@
 !      call mpas_log_write(' ')
     case("bl_shocmf")
        call mpas_timer_start('bl_shocmf')
+       nullify(strain_diag)
+       if (present(grad_shoc)) call mpas_pool_get_array(diag_physics,'shoc_strain_3d',strain_diag)
        call bl_shocmf_driver( &
+            grad_shoc = grad_shoc, strain_diag = strain_diag, &
             itimestep     = itimestep    , dt_pbl         = dt_pbl                                            , &
             dx_p          = dx_p         , lh_p           = lh_p          , hfx_p           = hfx_p           , &
             ht_p          = ht_p         , theta_p        = th_p          , z_p             = z_p             , &
