@@ -1274,7 +1274,7 @@
  real(kind=RKIND),pointer:: bl_mynn_closure
 
  real(kind=RKIND), optional, intent(in) :: grad_shoc(:,:,:)
- real(kind=RKIND), pointer :: strain_diag(:,:)
+ real(kind=RKIND), pointer :: strain_diag(:,:), km_shoc_horiz(:,:), coeff_km_horiz
 
 !local variables:
  integer:: initflag
@@ -1446,10 +1446,15 @@
 !      call mpas_log_write(' ')
     case("bl_shocmf")
        call mpas_timer_start('bl_shocmf')
-       nullify(strain_diag)
-       if (present(grad_shoc)) call mpas_pool_get_array(diag_physics,'shoc_strain_3d',strain_diag)
+       nullify(strain_diag, km_shoc_horiz, coeff_km_horiz)
+       if (present(grad_shoc)) then
+          call mpas_pool_get_array(diag_physics,'shoc_strain_3d',strain_diag)
+          call mpas_pool_get_array(diag_physics,'km_shoc_horiz',km_shoc_horiz)
+          call mpas_pool_get_config(configs,'config_shoc_coeff_km_horiz',coeff_km_horiz)
+       end if
        call bl_shocmf_driver( &
             grad_shoc = grad_shoc, strain_diag = strain_diag, &
+            km_shoc_horiz_p = km_shoc_horiz, coeff_km_horiz = coeff_km_horiz, &
             itimestep     = itimestep    , dt_pbl         = dt_pbl                                            , &
             dx_p          = dx_p         , lh_p           = lh_p          , hfx_p           = hfx_p           , &
             ht_p          = ht_p         , theta_p        = th_p          , z_p             = z_p             , &
