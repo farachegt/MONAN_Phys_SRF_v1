@@ -13,6 +13,7 @@
 
  use mpas_atmphys_utilities
  use mpas_atmphys_vars, only: l_mp_tables
+ use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
 
  implicit none
  private
@@ -97,6 +98,7 @@
 
 !local pointers:
  logical,pointer:: config_shocmf_3d_shear
+ real(kind=RKIND),pointer:: config_shoc_coeff_km_horiz
  character(len=StrKIND),pointer:: config_physics_suite,     &
                                   config_microp_scheme,     &
                                   config_convection_scheme, &
@@ -226,8 +228,16 @@ else if (trim(config_physics_suite) == 'mesoscale_reference_monan') then
 
 !pbl scheme:
  call mpas_pool_get_config(configs,'config_shocmf_3d_shear',config_shocmf_3d_shear)
- if (config_shocmf_3d_shear .and. (config_pbl_scheme /= 'bl_shocmf' .or. config_sfclayer_scheme == 'off')) then
-    call physics_error_fatal('config_shocmf_3d_shear requires bl_shocmf and an active surface layer')
+ if (config_shocmf_3d_shear) then
+    if (config_pbl_scheme /= 'bl_shocmf' .or. config_sfclayer_scheme == 'off') then
+       call physics_error_fatal('config_shocmf_3d_shear requires bl_shocmf and an active surface layer')
+    end if
+    call mpas_pool_get_config(configs,'config_shoc_coeff_km_horiz',config_shoc_coeff_km_horiz)
+    if (.not. ieee_is_finite(config_shoc_coeff_km_horiz)) then
+       call physics_error_fatal('config_shoc_coeff_km_horiz must be finite and non-negative')
+    else if (config_shoc_coeff_km_horiz < 0._RKIND) then
+       call physics_error_fatal('config_shoc_coeff_km_horiz must be finite and non-negative')
+    end if
  end if
  if(.not. (config_pbl_scheme .eq. 'off'     .or. &
            config_pbl_scheme .eq. 'bl_mynn' .or. &

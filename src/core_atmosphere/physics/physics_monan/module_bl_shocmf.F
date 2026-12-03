@@ -649,10 +649,12 @@ module module_bl_shocmf
     kms, kme,                 &
     its, ite,                 &
     jts, jte,                 &
-    kts, kte, grad_shoc, strain_diag &
+    kts, kte, grad_shoc, strain_diag, km_shoc_horiz_p, coeff_km_horiz &
  )
     real(kind=RKIND), optional, intent(in) :: grad_shoc(:,:,:)
     real(kind=RKIND), optional, intent(out) :: strain_diag(:,:)
+    real(kind=RKIND), optional, intent(inout) :: km_shoc_horiz_p(:,:) ! MPAS order (level, cell)
+    real(kind=RKIND), optional, intent(in) :: coeff_km_horiz
     real(kind=RKIND), allocatable :: strain_shoc(:,:)
     ! Driver for the SHOC-MF module
     ! This subroutine is called from the main driver
@@ -783,7 +785,7 @@ module module_bl_shocmf
                                                        pres2_aux
 
     integer :: num_qtracers, nadv, i, j, k
-    real(kind=RKIND) :: shoc_timestep
+    real(kind=RKIND) :: shoc_timestep, horiz_length
 
     if (itimestep == 1) then
         wthv_sec_p(:,:,:)  = 0.0_RKIND
@@ -1200,6 +1202,14 @@ module module_bl_shocmf
     rtkeblten_p(:,kme,:) = 0.0_RKIND
     
     rqiblten_p           = 0.0_RKIND ! No ice implemented yet
+
+    ! Diagnose horizontal momentum diffusivity from the final TKE in MONAN vertical order.
+    if (present(km_shoc_horiz_p) .and. present(coeff_km_horiz)) then
+        do i = its, ite
+            horiz_length = sqrt(dx_p(i,1)*dy_p(i,1))
+            km_shoc_horiz_p(kts:kte,i) = coeff_km_horiz*horiz_length*sqrt(max(tke_aux(i,kts:kte,1), 0._RKIND))
+        enddo
+    endif
 
     ! Updating TKE PBL output field with the latest TKE values
     tkepbl_p = tke_aux
