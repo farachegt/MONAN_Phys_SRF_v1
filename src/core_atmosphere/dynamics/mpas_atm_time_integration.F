@@ -121,6 +121,9 @@ module atm_time_integration
    real (kind=RKIND), parameter, private :: seconds_per_day = 86400.0_RKIND
 
 
+#if defined(DO_PHYSICS) && defined(DEBUG_SHOC_HORIZ_DIFFUSIVITY)
+   private :: atm_check_shoc_horiz_diffusivity
+#endif
    contains
 
 
@@ -800,6 +803,52 @@ module atm_time_integration
    end subroutine atm_timestep
 
 
+#if defined(DO_PHYSICS) && defined(DEBUG_SHOC_HORIZ_DIFFUSIVITY)
+   subroutine atm_check_shoc_horiz_diffusivity(atm_block, diag_physics, rank, itimestep, nCellsSolve, nCells)
+      use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
+      use mpas_atmphys_control, only : moist_physics
+
+      type (block_type), intent(in) :: atm_block
+      type (mpas_pool_type), intent(in) :: diag_physics
+      integer, intent(in) :: rank, itimestep, nCellsSolve, nCells
+
+      character (len=StrKIND), pointer :: config_pbl_scheme, config_sfclayer_scheme
+      logical, pointer :: use_shoc_shear
+      real (kind=RKIND), dimension(:,:), pointer :: km_shoc_horiz
+
+      if (.not. moist_physics) return
+      call mpas_pool_get_config(atm_block % configs, 'config_pbl_scheme', config_pbl_scheme)
+      call mpas_pool_get_config(atm_block % configs, 'config_sfclayer_scheme', config_sfclayer_scheme)
+      call mpas_pool_get_config(atm_block % configs, 'config_shocmf_3d_shear', use_shoc_shear)
+      if (.not. use_shoc_shear .or. config_pbl_scheme /= 'bl_shocmf' .or. config_sfclayer_scheme == 'off') return
+
+      ! Read the host diagnostic after the physics halo exchange. All dynamics
+      ! substeps of this physics step share time level 1, including after restart.
+      call mpas_pool_get_array(diag_physics, 'km_shoc_horiz', km_shoc_horiz, 1)
+      if (.not. associated(km_shoc_horiz)) then
+         call mpas_log_write('Missing SHOC horizontal diffusivity at SRK3 entry.', messageType=MPAS_LOG_CRIT)
+         return
+      end if
+      if (.not. all(ieee_is_finite(km_shoc_horiz(:,1:nCells)))) then
+         call mpas_log_write('Nonfinite SHOC horizontal diffusivity at SRK3 entry.', messageType=MPAS_LOG_CRIT)
+      end if
+      if (any(km_shoc_horiz(:,1:nCells) < 0._RKIND)) then
+         call mpas_log_write('Negative SHOC horizontal diffusivity at SRK3 entry.', messageType=MPAS_LOG_CRIT)
+      end if
+      if (nCellsSolve > 0) then
+         call mpas_log_write('SRK3 rank $i step $i SHOC Km owned min/max $r $r', masterOnly=.false., &
+                             intArgs=(/rank, itimestep/), realArgs=(/minval(km_shoc_horiz(:,1:nCellsSolve)), &
+                                                                  maxval(km_shoc_horiz(:,1:nCellsSolve))/))
+      end if
+      if (nCells > nCellsSolve) then
+         call mpas_log_write('SRK3 rank $i step $i SHOC Km halo min/max $r $r', masterOnly=.false., &
+                             intArgs=(/rank, itimestep/), realArgs=(/minval(km_shoc_horiz(:,nCellsSolve+1:nCells)), &
+                                                                  maxval(km_shoc_horiz(:,nCellsSolve+1:nCells))/))
+      end if
+   end subroutine atm_check_shoc_horiz_diffusivity
+
+
+#endif
    subroutine atm_srk3(domain, dt, itimestep, exchange_halo_group)
    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! 
    ! Advance model state forward in time by the specified time step using 
@@ -937,6 +986,11 @@ module atm_time_integration
       nEdgesSolve = nEdgesSolve_ptr
       nVertLevels = nVertLevels_ptr
 
+#if defined(DO_PHYSICS) && defined(DEBUG_SHOC_HORIZ_DIFFUSIVITY)
+      call atm_check_shoc_horiz_diffusivity(block, diag_physics, domain % dminfo % my_proc_id, &
+                                           itimestep, nCellsSolve, nCells)
+
+#endif
       call mpas_pool_get_dimension(block % dimensions, 'nThreads', nThreads)
 
       call mpas_pool_get_dimension(block % dimensions, 'cellThreadStart', cellThreadStart)

@@ -180,6 +180,9 @@ module mpas_atm_halos
             call mpas_dmpar_exch_group_add_field(domain, 'physics:shoc_winds', 'u', timeLevel=1, haloLayers=(/1/))
             call mpas_dmpar_exch_group_add_field(domain, 'physics:shoc_winds', 'v', timeLevel=1, haloLayers=(/1/))
             call mpas_dmpar_exch_group_add_field(domain, 'physics:shoc_winds', 'w', timeLevel=1, haloLayers=(/1/))
+            ! Dynamics uses this coefficient on owned cells and all halo layers.
+            call mpas_dmpar_exch_group_create(domain, 'physics:km_shoc_horiz')
+            call mpas_dmpar_exch_group_add_field(domain, 'physics:km_shoc_horiz', 'km_shoc_horiz', timeLevel=1)
          end if
 
          call mpas_dmpar_exch_group_create(domain, 'physics:blten')
@@ -335,6 +338,9 @@ module mpas_atm_halos
             call mpas_halo_exch_group_add_field(domain, 'physics:shoc_winds', 'v', timeLevel=1, haloLayers=(/1/))
             call mpas_halo_exch_group_add_field(domain, 'physics:shoc_winds', 'w', timeLevel=1, haloLayers=(/1/))
             call mpas_halo_exch_group_complete(domain, 'physics:shoc_winds')
+            call mpas_halo_exch_group_create(domain, 'physics:km_shoc_horiz')
+            call mpas_halo_exch_group_add_field(domain, 'physics:km_shoc_horiz', 'km_shoc_horiz', timeLevel=1)
+            call mpas_halo_exch_group_complete(domain, 'physics:km_shoc_horiz')
          end if
 
          call mpas_halo_exch_group_create(domain, 'physics:blten')
@@ -455,6 +461,7 @@ module mpas_atm_halos
          !
          if (use_shoc_shear) then
             call mpas_dmpar_exch_group_destroy(domain, 'physics:shoc_winds')
+            call mpas_dmpar_exch_group_destroy(domain, 'physics:km_shoc_horiz')
          end if
 
          call mpas_dmpar_exch_group_destroy(domain, 'physics:blten')
@@ -499,6 +506,7 @@ module mpas_atm_halos
          !
          if (use_shoc_shear) then
             call mpas_halo_exch_group_destroy(domain, 'physics:shoc_winds')
+            call mpas_halo_exch_group_destroy(domain, 'physics:km_shoc_horiz')
          end if
 
          call mpas_halo_exch_group_destroy(domain, 'physics:blten')
