@@ -173,10 +173,6 @@
 
  logical, pointer :: use_shoc_shear
  integer, pointer :: nCellsSolve, nVertLevels
-#ifdef DEBUG_SHOC_HORIZ_DIFFUSIVITY
- integer, pointer :: nCells
- real(kind=RKIND), pointer :: km_shoc_horiz(:,:)
-#endif
  real(kind=RKIND), allocatable :: grad_shoc(:,:,:)
  integer:: time_lev
  integer:: thread
@@ -371,12 +367,6 @@
           call mpas_pool_get_dimension(mesh,'nVertLevels',nVertLevels)
           allocate(grad_shoc(nCellsSolve,nVertLevels,6))
           call shoc_horizontal_gradients(mesh,state,diag,time_lev,grad_shoc)
-#ifdef DEBUG_SHOC_HORIZ_DIFFUSIVITY
-          ! Mark cells so the dynamics check detects missed SHOC writes or halo exchanges.
-          call mpas_pool_get_dimension(mesh,'nCells',nCells)
-          call mpas_pool_get_array(diag_physics,'km_shoc_horiz',km_shoc_horiz)
-          km_shoc_horiz(:,1:nCells) = -1._RKIND
-#endif
           ! The SHOC adapter advances all owned columns in one call.
           call driver_pbl(itimestep,block%configs,mesh,sfc_input,diag_physics,tend_physics,1,nCellsSolve,grad_shoc)
           deallocate(grad_shoc)
