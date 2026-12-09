@@ -153,8 +153,8 @@
 
                 <nml_option name="config_horiz_mixing" type="character" default_value="2d_smagorinsky"
                      units="-"
-                     description="Formulation of horizontal mixing"
-                     possible_values="`2d_fixed' or `2d_smagorinsky'"/>
+                     description="Formulation of horizontal mixing. shoc_tke uses horizontal SHOC diffusivity and the config_visc4_2dsmag fourth-order filter."
+                     possible_values="`2d_fixed', `2d_smagorinsky', or `shoc_tke'"/>
 
                 <nml_option name="config_len_disp" type="real" default_value="0.0" in_defaults="false"
                      units="m"
@@ -1939,7 +1939,7 @@
                      description="predicted value rho_p, saved before acoustic steps"/>
 
                 <var name="kdiff" type="real" dimensions="nVertLevels nCells Time" units="m^2 s^{-1}"
-                     description="Smagorinsky horizontal eddy viscosity"/>
+                     description="Horizontal eddy viscosity at cell centers; shoc_tke applies the Smagorinsky cell limit to SHOC Km before the common top damping."/>
 
                 <var name="rumcl" type="real" dimensions="nVertLevels nEdges Time" units="kg m^{-2} s^{-1}"
                      description="horizontal mean cloud layer momentum at cell edge (rho*u/zz)"

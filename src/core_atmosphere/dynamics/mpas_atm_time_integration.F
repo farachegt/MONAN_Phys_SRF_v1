@@ -4900,6 +4900,10 @@ module atm_time_integration
       real (kind=RKIND), pointer :: coef_3rd_order, c_s
       logical, pointer :: config_mix_full
       character (len=StrKIND), pointer :: config_horiz_mixing
+      real(kind=RKIND), pointer :: km_shoc_horiz(:,:)
+#ifdef DO_PHYSICS
+      type(mpas_pool_type), pointer :: diag_physics
+#endif
       real (kind=RKIND), pointer :: config_del4u_div_factor
       real (kind=RKIND), pointer :: config_h_theta_eddy_visc4
       real (kind=RKIND), pointer :: config_h_mom_eddy_visc4
@@ -4918,6 +4922,13 @@ module atm_time_integration
       call mpas_pool_get_config(configs, 'config_coef_3rd_order', coef_3rd_order)
       call mpas_pool_get_config(configs, 'config_mix_full', config_mix_full)
       call mpas_pool_get_config(configs, 'config_horiz_mixing', config_horiz_mixing)
+      nullify(km_shoc_horiz)
+#ifdef DO_PHYSICS
+      if (rk_step == 1 .and. config_horiz_mixing == 'shoc_tke') then
+         call mpas_pool_get_subpool(block % structs, 'diag_physics', diag_physics)
+         call mpas_pool_get_array(diag_physics, 'km_shoc_horiz', km_shoc_horiz)
+      end if
+#endif
       call mpas_pool_get_config(configs, 'config_del4u_div_factor', config_del4u_div_factor)
       call mpas_pool_get_config(configs, 'config_h_theta_eddy_visc4', config_h_theta_eddy_visc4)
       call mpas_pool_get_config(configs, 'config_h_mom_eddy_visc4', config_h_mom_eddy_visc4)
@@ -5058,7 +5069,7 @@ module atm_time_integration
          config_number_rayleigh_damp_u_levels, config_number_cam_damping_levels, &
          rthdynten, &
          cellStart, cellEnd, vertexStart, vertexEnd, edgeStart, edgeEnd, &
-         cellSolveStart, cellSolveEnd, vertexSolveStart, vertexSolveEnd, edgeSolveStart, edgeSolveEnd)
+         cellSolveStart, cellSolveEnd, vertexSolveStart, vertexSolveEnd, edgeSolveStart, edgeSolveEnd, km_shoc_horiz)
 
    end subroutine atm_compute_dyn_tend
 
@@ -5082,7 +5093,7 @@ module atm_time_integration
       config_number_rayleigh_damp_u_levels, config_number_cam_damping_levels, &
       rthdynten, &
       cellStart, cellEnd, vertexStart, vertexEnd, edgeStart, edgeEnd, &
-      cellSolveStart, cellSolveEnd, vertexSolveStart, vertexSolveEnd, edgeSolveStart, edgeSolveEnd)
+      cellSolveStart, cellSolveEnd, vertexSolveStart, vertexSolveEnd, edgeSolveStart, edgeSolveEnd, km_shoc_horiz)
 
 
       use mpas_atm_dimensions
@@ -5135,6 +5146,7 @@ module atm_time_integration
       real (kind=RKIND), dimension(nVertLevels,nEdges+1) :: cqu
       real (kind=RKIND), dimension(nVertLevels,nCells+1) :: h_divergence
       real (kind=RKIND), dimension(nVertLevels,nCells+1) :: kdiff
+      real(kind=RKIND), optional, intent(in) :: km_shoc_horiz(:,:)
       real (kind=RKIND), dimension(maxEdges,nCells+1) :: edgesOnCell_sign
       real (kind=RKIND), dimension(vertexDegree,nVertices+1) :: edgesOnVertex_sign
       real (kind=RKIND), dimension(nVertLevels+1,nCells+1) :: rw_save
@@ -5340,6 +5352,37 @@ module atm_time_integration
             !$acc end parallel
 
             h_mom_eddy_visc4   = config_visc4_2dsmag * config_len_disp**3
+            h_theta_eddy_visc4 = h_mom_eddy_visc4
+
+         else if (config_horiz_mixing == "shoc_tke") then
+
+            ! Limit SHOC Km at cell centers using the Smagorinsky bound and nominal
+            ! grid spacing so all mixing schemes use the same diffusion operators.
+            ! The top damping floor is applied after this cap; edge averaging and
+            ! meshScalingDel2 then determine the viscosity used in the flux.
+            ! On variable-resolution meshes, compare this choice with a cap based
+            ! on local dcEdge after averaging. Check stability and damping across
+            ! mesh transitions, especially where only one adjacent cell hits the cap.
+
+            !$acc parallel loop gang worker default(present) copyin(km_shoc_horiz(:,cellStart:cellEnd))
+            do iCell = cellStart, cellEnd
+               !$acc loop vector
+               do k = 1, nVertLevels
+                  kdiff(k,iCell) = min(km_shoc_horiz(k,iCell), (0.01_RKIND*config_len_disp**2) * invDt)
+               end do
+            end do
+            !$acc end parallel loop
+
+            if (cellStart == 1 .and. cellEnd >= cellStart) then
+               !$acc parallel loop default(present)
+               do k = 1, nVertLevels
+                  kdiff(k,nCells+1) = 0.0_RKIND
+               end do
+               !$acc end parallel loop
+            end if
+
+            ! Match the fourth-order filter used in the Smagorinsky comparison run.
+            h_mom_eddy_visc4 = config_visc4_2dsmag * config_len_disp**3
             h_theta_eddy_visc4 = h_mom_eddy_visc4
 
          else if(config_horiz_mixing == "2d_fixed") then

@@ -118,6 +118,10 @@ module atm_core_interface
       type (mpas_io_context_type), intent(inout) :: iocontext
       integer :: ierr
 
+      character(len=StrKIND), pointer :: config_horiz_mixing
+#ifdef DO_PHYSICS
+      logical, pointer :: use_shoc_shear
+#endif
       logical, pointer :: iauActive
       character(len=StrKIND), pointer :: config_iau_option
       logical, pointer :: limited_areaActive
@@ -132,6 +136,19 @@ module atm_core_interface
       logical, pointer :: config_ugwp_diags
       character(len=StrKIND) :: attvalue
       integer :: local_ierr
+
+      call mpas_pool_get_config(configs, 'config_horiz_mixing', config_horiz_mixing)
+      if (config_horiz_mixing == 'shoc_tke') then
+#ifdef DO_PHYSICS
+         ! physics_namelist_check also requires bl_shocmf and an active surface layer.
+         call mpas_pool_get_config(configs, 'config_shocmf_3d_shear', use_shoc_shear)
+         if (.not. use_shoc_shear) then
+            call mpas_log_write('shoc_tke requires config_shocmf_3d_shear = true.', messageType=MPAS_LOG_CRIT)
+         end if
+#else
+         call mpas_log_write('shoc_tke requires an atmosphere build with physics.', messageType=MPAS_LOG_CRIT)
+#endif
+      end if
 
       ierr = atm_setup_packages_when(configs, packages)
       if (ierr /= 0) then
