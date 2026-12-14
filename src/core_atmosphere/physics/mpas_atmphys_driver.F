@@ -465,8 +465,9 @@
  call mpas_pool_get_array(state,'w',w,time_lev)
  call mpas_pool_get_array(diag,'v',v)
 
- ! The outer regional row has zero weights. Keep the MPAS padding column
- ! finite for the same unconditional face average at every edge.
+ ! The MPAS padding column at nCells+1 comes immediately after the last halo cell.
+ ! The outer regional row has zero weights, but the face average still reads w
+ ! at both cell indices on every edge, so keep the padding value finite.
  w(:,nCells+1) = 0.0_RKIND
  nlev = size(grad,2)
  !$omp parallel do
@@ -481,10 +482,10 @@
  integer, intent(in) :: c
  integer :: j,e,c1,c2,k,ks
  real(kind=RKIND) :: a,b,g,cc,ss,cs,w_face,un,ut
- real(kind=RKIND) :: wx(nlev+1),wy(nlev+1)
+ real(kind=RKIND) :: dwdx(nlev+1),dwdy(nlev+1)
  grad(c,:,:) = 0.0_RKIND
- wx = 0.0_RKIND
- wy = 0.0_RKIND
+ dwdx = 0.0_RKIND
+ dwdy = 0.0_RKIND
  do j = 1,nEdgesOnCell(c)
     e = edgesOnCell(j,c)
     c1 = cellsOnEdge(1,e)
@@ -492,12 +493,17 @@
     a = defc_a(j,c)
     b = defc_b(j,c)
     g = sqrt(a*a+b*b)
+    ! The square root gives only the magnitude of g. Restore the MPAS edge sign
+    ! (negative for the second cell in cellsOnEdge) before reconstructing cc and ss.
+    ! Ref: https://github.com/MPAS-Dev/MPAS-Model/blob/c0f839d525eaecf8be7ed59cd7f20bf98e716637/src/core_atmosphere/mpas_atm_core.F#L1838
     if (c1 /= c) g = -g
     cc = 0.5_RKIND*(g+a)
     ss = 0.5_RKIND*(g-a)
     cs = 0.5_RKIND*b
     do k = 1,nlev
-       ks = nlev+1-k      ! SHOC numbers mass levels from the top down.
+       ! MPAS mass levels run from k=1 near the surface to k=nlev at the top.
+       ! Store all six gradients in SHOC order: ks=1 at the top, ks=nlev near the surface.
+       ks = nlev+1-k
        un = u(k,e)
        ut = v(k,e)
        grad(c,ks,1) = grad(c,ks,1) + cc*un - cs*ut
@@ -507,15 +513,15 @@
     end do
     do k = 1,nlev+1
        w_face = 0.5_RKIND*(w(k,c1)+w(k,c2))
-       wx(k) = wx(k) + coef_x(j,c)*w_face
-       wy(k) = wy(k) + coef_y(j,c)*w_face
+       dwdx(k) = dwdx(k) + coef_x(j,c)*w_face
+       dwdy(k) = dwdy(k) + coef_y(j,c)*w_face
     end do
  end do
  ! MPAS_to_physics defines zmid_p halfway between the interfaces.
  do k = 1,nlev
     ks = nlev+1-k
-    grad(c,ks,5) = 0.5_RKIND*(wx(k)+wx(k+1))
-    grad(c,ks,6) = 0.5_RKIND*(wy(k)+wy(k+1))
+    grad(c,ks,5) = 0.5_RKIND*(dwdx(k)+dwdx(k+1))
+    grad(c,ks,6) = 0.5_RKIND*(dwdy(k)+dwdy(k+1))
  end do
  end subroutine cell_gradients
  end subroutine shoc_horizontal_gradients

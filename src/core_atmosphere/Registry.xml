@@ -3077,10 +3077,6 @@
                     description="SHOC horizontal momentum diffusivity diagnosed from final TKE in 3D shear mode"
                     default_value="0.0" packages="bl_shocmf_in"/>
 
-               <var name="shoc_strain_3d" type="real" dimensions="nVertLevels nCells Time" units="s^{-2}"
-                    description="Twice the strain tensor contraction at the last SHOC substep"
-                    default_value="0.0" packages="bl_shocmf_in"/>
-
                <var name="tke_prod_sh" type="real" dimensions="nVertLevels nCells Time" units="m^{2} s^{-3}"
                     description="TKE budget: shear production term"
                     packages="bl_shocmf_in"/>

@@ -386,14 +386,13 @@ subroutine shoc_main ( &
      wthl_sec_ed,      & ! Output (EDMF diagnostic)
      wthl_sec_mf,      & ! Output (EDMF diagnostic)
      wqw_sec_ed,       & ! Output (EDMF diagnostic)
-     wqw_sec_mf, grad_shoc, strain_shoc &
+     wqw_sec_mf, grad_shoc &
   )
 
   implicit none
 
 ! INPUT VARIABLES
   real(rtype), optional, intent(in) :: grad_shoc(:,:,:)
-  real(rtype), optional, intent(out) :: strain_shoc(:,:)
   ! time step index of host model
   integer, intent(in) :: itimestep
   ! number of SHOC columns in the array
@@ -720,7 +719,7 @@ subroutine shoc_main ( &
        zt_grid,zi_grid,pblh,&               ! Input
        tke,tk,tkh,&                         ! Input/Output
        a_diss, a_prod_bu, a_prod_sh,&       ! Output
-       isotropy,w_field,grad_shoc,strain_shoc)
+       isotropy,w_field,grad_shoc)
 
     if (do_edmf) then
         ! Update SHOC prognostic variables here
@@ -3475,10 +3474,9 @@ subroutine shoc_tke(&
          zt_grid,zi_grid,pblh,&      ! Input
          tke,tk,tkh, &               ! Input/Output
          a_diss, a_prod_bu, &        ! Output
-         a_prod_sh, isotropy,w_field,grad_shoc,strain_shoc)
+         a_prod_sh, isotropy,w_field,grad_shoc)
 
   real(rtype), optional, intent(in) :: grad_shoc(:,:,:), w_field(:,:)
-  real(rtype), optional, intent(out) :: strain_shoc(:,:)
 
   ! Purpose of this subroutine is to advance the SGS
   !  TKE equation due to shear production, buoyant
@@ -3547,7 +3545,6 @@ subroutine shoc_tke(&
 
   if (present(grad_shoc)) then
      call compute_shr_prod_3d(shcol,nlev,zt_grid,zi_grid,dz_zi,u_wind,v_wind,w_field,grad_shoc,sterm_zt)
-     if (present(strain_shoc)) strain_shoc = sterm_zt
      sterm_zt = Ck_sh * max(0._rtype,sterm_zt)
   else
      call compute_shr_prod(nlevi, nlev, shcol, dz_zi, u_wind, v_wind, sterm)
