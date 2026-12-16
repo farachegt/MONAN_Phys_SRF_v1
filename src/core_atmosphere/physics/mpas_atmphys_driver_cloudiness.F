@@ -57,16 +57,11 @@
 !   of the cloud fraction.
 !   Laura D. Fowler (laura@ucar.edu) / 2024-03-23.
 !
-<<<<<<< HEAD
-! * coupling with boundary layer (MYNN, SHOCMF) clouds.
-!   Saulo Freitas / 23-Jul-2026
-=======
-! * coupling with boundary layer (MYNN) and convective (Grell-Freitas) clouds.
+! * coupling with boundary layer (MYNN, SHOCMF) and convective (Grell-Freitas) clouds.
 !   Saulo Freitas / 23-Jul-2026
 ! * retain MYNN cloud fraction within the PBL for cld_fraction_monan.
 !   Use grid-mean MYNN condensate with WRF resolved-condensate thresholds.
 !   Saulo Freitas / 29-Nov-2026
->>>>>>> upstream/monan2.0.1_AtmSfc
 
  contains
 
@@ -134,11 +129,8 @@
  character(len=StrKIND),pointer:: config_convection_scheme
  character(len=StrKIND),pointer:: pbl_scheme
  real(kind=RKIND),dimension(:,:),pointer:: cldfrac_bl,qc_bl,qi_bl
-<<<<<<< HEAD
-
-=======
  real(kind=RKIND) :: landfactor
->>>>>>> upstream/monan2.0.1_AtmSfc
+
 !-----------------------------------------------------------------------------------------------------------------
 
  call mpas_pool_get_config(configs,'config_len_disp',len_disp)
