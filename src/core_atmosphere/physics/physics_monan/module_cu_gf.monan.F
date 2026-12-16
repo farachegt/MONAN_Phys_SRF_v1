@@ -9022,7 +9022,7 @@ module module_cu_gf_monan
                           ,13.0e-4 & !shallow
                           ,20.0e-4 & !mid
                          /)
-      cum_min_up_cld_frc= (/0.04,  0.10,  0.08/) ! deep, shallow, congestus
+      cum_min_up_cld_frc= (/0.02,  0.07,  0.05/) ! deep, shallow, congestus
       use_lcl_ctrl_entr = 0
       use_pass_cloudvol = 0
       use_rhu_ctrl_entr = 0
@@ -9052,15 +9052,15 @@ module module_cu_gf_monan
       use_scale_dep     = 1 
       sig_factor        = 0.3
       
-      dicycle           = 2 
+      dicycle           = 3 
       cum_t_star        = (/1., -99., -99./)
       use_elev_conv     = 1
       downdraft         = 1   
       use_rebcb         = 1 
       irainevap         = 0
       cum_fr_min_entr   = (/0.01, 0.1, 0.1/)
-      cum_max_edt_land  = (/0.30, 0.00, 0.30/)
-      cum_max_edt_ocean = (/0.45, 0.00, 0.40/)
+      cum_max_edt_land  = (/0.40, 0.00, 0.30/)
+      cum_max_edt_ocean = (/0.55, 0.00, 0.40/)
       cum_use_excess    = (/1, 1, 1/)
       cum_ave_layer     = (/50., 30., 30./)
       cum_min_cloud_depth=(/200., 70., 150./)
@@ -9078,7 +9078,7 @@ module module_cu_gf_monan
       c0_mid            = 1.5e-3
       c0_shal           = 1.e-3    
       qrc_crit          = 1.e-4 
-      n_cldrop          = 200.0  
+      n_cldrop          = 100.0  
 
       use_momentum_transp = 1   
       lambau_deep       = 0.0 
